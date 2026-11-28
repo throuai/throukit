@@ -210,6 +210,21 @@ order the model emitted them, and stop at the first failure: the rest come
 back as `Toolset.not_executed` errors (Anthropic's exact text by default).
 Other tools in the same turn still run concurrently.
 
+### Order within a turn
+
+A turn's calls run in the order the model sent them, split into runs:
+consecutive calls that are safe to run together go side by side, and a call
+that isn't runs alone, after everything before it and before everything
+after it. Results come back in the order sent either way. A tool says which
+it is with `ToolDef(concurrency_safe=...)` (default `True`, so connectors and
+sub-agents keep running side by side); `Write`, `Edit` and `Bash` say
+`False`, so "write the file, then read it" in one turn reads what was
+written. A source that can tell per call overrides
+`ToolSource.concurrency_safe(name, arguments, context)`, returning `True` or
+`False` for that call (a `Bash` command it knows only reads) or `None` for
+the tool's default. The flag is never sent to the model. This is Claude
+Code's rule for its own tools.
+
 ## The per-run context
 
 A typed, **opaque** container threaded to tools and to dynamic instructions. It
