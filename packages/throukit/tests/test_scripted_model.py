@@ -239,6 +239,47 @@ async def test_scripted_max_tokens_marks_the_run_truncated():
     assert result.truncated
 
 
+async def test_a_refusal_ends_the_run_with_no_answer():
+    agent, model = make(
+        [
+            Turn(
+                "Sure, here is",
+                tool_calls=[ToolCall("order_status", {"order_id": 1})],
+                stop_reason="refusal",
+            )
+        ],
+        tools=[order_status],
+    )
+    result = await agent.run("go", output_type=str)
+    assert result.stopped == "refusal"
+    assert result.output is None
+    assert result.text == "Sure, here is"
+    assert result.trajectory == []  # the refused pass's tool call never ran
+    assert len(model.requests) == 1  # and the prompt isn't sent again
+    # The transcript stays valid to continue: the call is closed.
+    last = result.messages[-1]
+    (closed,) = last.content
+    assert isinstance(closed, ToolResultBlock)
+    assert closed.is_error
+
+
+async def test_a_structured_run_that_is_refused_is_not_nudged():
+    agent, model = make([Turn(stop_reason="refusal")])
+    result = await agent.run("go", output_type=Answer)
+    assert (result.stopped, result.output) == ("refusal", None)
+    assert len(model.requests) == 1
+
+
+async def test_a_refusal_reaches_the_stream_done_event():
+    agent, _ = make([Turn("Partial", stop_reason="refusal")])
+    events = [e async for e in agent.stream("go")]
+    assert [e.text for e in events if isinstance(e, TextDeltaEvent)] == ["Partial"]
+    done = events[-1]
+    assert isinstance(done, DoneEvent)
+    assert (done.stopped, done.text, done.output) == ("refusal", "Partial", None)
+    assert done.model_dump()["stopped"] == "refusal"
+
+
 # ----------------------------------------------------------------- errors
 
 

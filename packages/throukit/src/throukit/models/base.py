@@ -110,7 +110,10 @@ class ModelRequest(BaseModel):
 
 class ModelResponse(BaseModel):
     content: list[ContentBlock]
-    stop_reason: Literal["end_turn", "tool_use", "max_tokens", "other"] = "end_turn"
+    #: ``"refusal"``: the provider's safety system stopped the model (Anthropic's
+    #: ``refusal``, OpenAI's ``content_filter``); ``content`` is whatever it
+    #: wrote first, not an answer.
+    stop_reason: Literal["end_turn", "tool_use", "max_tokens", "refusal", "other"] = "end_turn"
     usage: Usage = Field(default_factory=Usage)
 
     @property

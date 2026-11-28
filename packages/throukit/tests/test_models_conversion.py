@@ -97,6 +97,15 @@ def test_anthropic_parse_message():
     assert response.usage.requests == 1
 
 
+def test_anthropic_parse_message_maps_a_refusal():
+    message = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Sure, here")],
+        stop_reason="refusal",
+        usage=SimpleNamespace(input_tokens=5, output_tokens=2),
+    )
+    assert parse_message(message).stop_reason == "refusal"
+
+
 def test_anthropic_parse_message_cache_tokens():
     """Cache reads AND cache writes both land on Usage; with prompt caching
     on, the API excludes cache-written tokens from input_tokens, so dropping

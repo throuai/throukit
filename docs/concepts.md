@@ -69,6 +69,9 @@ result.trajectory  # list[ToolCallRecord] - every tool call, for evals
 result.sources     # list[Source] surfaced during the run
 result.truncated   # True if any pass (or sub-agent) stopped at the token limit,
                    # or any tool result was capped by max_tool_result_chars
+result.stopped     # why it ended early: "budget"/"cancelled" (RunControl), or
+                   # "refusal" - the provider's safety system stopped the model;
+                   # output is None and text keeps what it wrote first
 result.messages    # every message the run added, prompt first - in-process only,
                    # not on the stream or in RunResult's serialization; pass it
                    # back as `history` to continue with full tool context
@@ -607,7 +610,7 @@ generates from.
 | `worker` | `id`, `title`, `status` (`running`, then `done`/`partial`/`failed`/`stopped`/`background`), `batch` - a clone's lifecycle in the stream of the run that spawned it |
 | `source` | `source` - a citation surfaced by a tool |
 | `usage` | `usage` - token usage for one model pass or sub-agent (they sum to `done.usage`); `usage.by_model` names the model of each pass |
-| `done` | `text`, `output`, `usage`, `truncated`, `stopped` (`budget`/`cancelled` when a `RunControl` ended it early) - terminal success. `messages` also rides the event (every message the run added) but is in-process only - excluded from serialization, never on the SSE wire or in the generated TS types |
+| `done` | `text`, `output`, `usage`, `truncated`, `stopped` (`budget`/`cancelled` when a `RunControl` ended it early, `refusal` when the provider's safety system stopped the model) - terminal success. `messages` also rides the event (every message the run added) but is in-process only - excluded from serialization, never on the SSE wire or in the generated TS types |
 | `error` | `message`, `code`, `retryable` - terminal failure (human-safe message) |
 
 A stream **always** terminates with exactly one of `done` or `error`, so an SSE

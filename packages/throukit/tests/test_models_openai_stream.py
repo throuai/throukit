@@ -142,3 +142,8 @@ async def test_stream_missing_tool_call_id_gets_synthetic_id():
 async def test_stream_length_finish_reason_maps_to_max_tokens():
     _, response, _ = await _stream([_chunk(content="x", finish_reason="length")])
     assert response.stop_reason == "max_tokens"
+
+
+async def test_stream_content_filter_finish_reason_maps_to_refusal():
+    _, response, _ = await _stream([_chunk(content="x", finish_reason="content_filter")])
+    assert response.stop_reason == "refusal"

@@ -77,7 +77,7 @@ __all__ = [
     "use_model",
 ]
 
-StopReason = Literal["end_turn", "tool_use", "max_tokens", "other"]
+StopReason = Literal["end_turn", "tool_use", "max_tokens", "refusal", "other"]
 
 _PROVIDER = "scripted"
 
@@ -127,7 +127,8 @@ class Turn:
             real clients report ``requests=1`` per call, so keep it when you
             script token counts.
         stop_reason: Defaults to ``"tool_use"`` when the turn calls a tool,
-            else ``"end_turn"``. Script ``"max_tokens"`` to test truncation.
+            else ``"end_turn"``. Script ``"max_tokens"`` to test truncation,
+            ``"refusal"`` to test a safety stop.
         error: Raised instead of responding: a `throukit.ModelError`
             (``model_error_for_status("anthropic", 429)`` is exactly what the
             shipped clients raise for a rate limit, ``529`` for overloaded)
