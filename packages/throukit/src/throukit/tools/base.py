@@ -55,7 +55,18 @@ class Toolset(BaseModel):
 
 class ToolDef(BaseModel):
     """A tool definition in Anthropic tool-use shape (plus, for a member of
-    a native toolset, the `Toolset` it belongs to)."""
+    a native toolset, the `Toolset` it belongs to).
+
+    ``concurrency_safe``: whether a call to this tool may run alongside the
+    other calls of the same model turn. A turn's calls run in the order the
+    model sent them, split into runs: consecutive safe calls run side by
+    side, and a call that isn't safe waits for every call before it and
+    holds every call after it. Say ``False`` for a tool that changes
+    something a later call may read (a file write, a command), so "write the
+    file, then read it" in one turn reads what was written. A source can
+    decide per call with `ToolSource.concurrency_safe` (a shell command
+    that only reads). Never sent to the model.
+    """
 
     name: str
     description: str = ""
@@ -63,6 +74,7 @@ class ToolDef(BaseModel):
         default_factory=lambda: {"type": "object", "properties": {}}
     )
     toolset: Optional[Toolset] = None
+    concurrency_safe: bool = Field(default=True, exclude=True)
 
 
 class ToolResult(BaseModel):
@@ -116,6 +128,17 @@ class ToolSource(abc.ABC):
 
         Must raise `throukit.ToolNotFoundError` for unknown names.
         """
+
+    def concurrency_safe(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> Optional[bool]:
+        """Whether this one call may run alongside the turn's other calls
+        (see `ToolDef.concurrency_safe`), for a tool whose answer depends
+        on its arguments, like a shell command that only reads. ``None``
+        (the default) keeps the tool's ``ToolDef.concurrency_safe``. Called
+        on the loop before the call runs, so keep it cheap and never raise:
+        a failure counts as not safe."""
+        return None
 
 
 def is_tool_source(obj: Any) -> bool:

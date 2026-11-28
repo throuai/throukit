@@ -20,6 +20,12 @@ Output shapes:
 Subclass hooks: `WorkspaceTools.after_tool` sees every call's result
 (and the raw `ExecResult` for ``Bash``) — the place to sync files
 out of the workspace, record a work log, or attach artifacts.
+
+Order: ``Write``, ``Edit`` and ``Bash`` change things, so each runs alone,
+in the order the model sent it, and "write a file, then read it" in one
+turn reads what was written; ``Read`` runs alongside other reads. Override
+`WorkspaceTools.concurrency_safe` to let a ``Bash`` command you know only
+reads run alongside them.
 """
 
 from __future__ import annotations
@@ -208,6 +214,7 @@ class WorkspaceTools(ToolSource):
                 },
                 "required": ["command", "description"],
             },
+            concurrency_safe=False,
         )
 
 
@@ -406,6 +413,7 @@ _WRITE_DEF = ToolDef(
         },
         "required": ["path", "content"],
     },
+    concurrency_safe=False,
 )
 
 _EDIT_DEF = ToolDef(
@@ -424,6 +432,7 @@ _EDIT_DEF = ToolDef(
         },
         "required": ["path", "old_string", "new_string"],
     },
+    concurrency_safe=False,
 )
 
 

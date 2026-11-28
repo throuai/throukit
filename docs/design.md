@@ -619,6 +619,14 @@ where the original text had a gap (flagged ⚠):
       requires: in-order, stop at first failure, `NOT_EXECUTED` for the
       rest. It's per toolset (not per agent) so a turn's other calls keep
       running concurrently. Scheduling lives in `Agent._start_batch`.
+    - Order within a turn: `_start_batch` splits the turn's calls, in
+      order, into runs of calls safe to run together and calls that run
+      alone (`ToolDef.concurrency_safe`, refined per call by
+      `ToolSource.concurrency_safe`, which `CompositeToolSource` routes to
+      the owning source; a failing decision counts as not safe). An ordered
+      toolset's chain and its stop-at-first-failure span the whole turn.
+      Claude Code splits the same way; Codex gets the same effect with a
+      read/write lock.
     - `keep_recent_images` is the image half of context clearing: batched
       (clear at `2 * keep`, down to `keep`) to keep the prompt cache
       between clears, and it reuses the reasoning-drop rule.

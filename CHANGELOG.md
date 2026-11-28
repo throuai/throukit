@@ -56,6 +56,15 @@ anything under `throukit.experimental` may change in any release.
 
 ### Fixed
 
+- One turn's tool calls run in the order the model sent them where it
+  matters: a call to a tool that changes something waits for the calls
+  before it and holds the calls after it, while calls safe to run together
+  still run side by side. `ToolDef(concurrency_safe=False)` marks such a tool
+  (`Bash`, `Write` and `Edit` are marked; `Read` is not), and
+  `ToolSource.concurrency_safe()` decides per call, for a shell command that
+  only reads. Before, every call ran at once, so "write the file, then read
+  it" in one turn could read before the write landed. Tools that say
+  nothing still run side by side.
 - `stream()`'s tracing span is current only while the run works, never across
   a `yield`, so closing an abandoned stream from another task no longer breaks
   OpenTelemetry context.

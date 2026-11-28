@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Optional
 
 from ..exceptions import ToolNotFoundError
 from .base import ToolDef, ToolResult, ToolSource
@@ -60,3 +60,14 @@ class CompositeToolSource(ToolSource):
         if source is None:
             raise ToolNotFoundError(name)
         return await source.execute(name, arguments, context)
+
+    def concurrency_safe(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> Optional[bool]:
+        source = self._routes.get(name)
+        if source is None:
+            return None
+        # getattr: a duck-typed source may not have the method.
+        decide = getattr(source, "concurrency_safe", None)
+        answer = decide(name, arguments, context) if callable(decide) else None
+        return answer if isinstance(answer, bool) else None

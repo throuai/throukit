@@ -591,7 +591,7 @@ class Agent:
             resolve_workspace(self.workspace, context),
         )
         known_tools = {t.name for t in tool_defs}
-        toolsets = {t.name: t.toolset for t in tool_defs if t.toolset is not None}
+        defs = {t.name: t for t in tool_defs}
 
         output_spec: Optional[_OutputSpec] = None
         if output_type is not None and output_type is not str:
@@ -767,8 +767,8 @@ class Agent:
                     yield _step_event(step_id, info, "running")
                 pending.append((tool_use, step_id, info))
 
-            # The model emits multiple tool calls in one turn knowing they are
-            # independent, so execute them concurrently. Running steps were
+            # The turn's calls run in the order sent, side by side where
+            # they are safe to (see `_start_batch`). Running steps were
             # already emitted in emission order above; results are processed
             # in that same order so the event stream stays deterministic.
             # While they run, events the tools push through their
@@ -776,7 +776,7 @@ class Agent:
             # yielded as they arrive.
             live: asyncio.Queue[AgentEvent] = asyncio.Queue()
             slots, tasks = self._start_batch(
-                pending, toolsets, context, known_tools, live, run, workspace, control=control
+                pending, defs, context, known_tools, live, run, workspace, control=control
             )
             # aclosing: a consumer that closes this stream mid-batch closes
             # the drain too, which cancels the in-flight tools.
@@ -896,7 +896,7 @@ class Agent:
     def _start_batch(
         self,
         pending: list[tuple[ToolUseBlock, str, Optional[StepInfo]]],
-        toolsets: dict[str, Toolset],
+        defs: dict[str, ToolDef],
         context: Any,
         known_tools: set[str],
         live: asyncio.Queue[AgentEvent],
@@ -905,11 +905,15 @@ class Agent:
         *,
         control: Optional[RunControl] = None,
     ) -> tuple[list[Optional[ToolResult]], list[asyncio.Future[None]]]:
-        """Start one model turn's tool calls. Calls run concurrently, except
-        an ordered toolset's (see `Toolset`), which run one at a time
-        in emission order and stop at the first failure. Results land in the
-        returned slots, in ``pending`` order, as the tasks finish."""
+        """Start one model turn's tool calls, in the order the model sent
+        them: consecutive calls that are safe to run alongside others run
+        side by side, and one that isn't runs alone, after everything before
+        it and before everything after it (see `ToolDef.concurrency_safe`).
+        An ordered toolset's calls (see `Toolset`) run one at a time and
+        stop at the first failure across the whole turn. Results land in the
+        returned slots, in ``pending`` order, as the calls finish."""
         slots: list[Optional[ToolResult]] = [None] * len(pending)
+        failed: set[str] = set()  # ordered toolsets with a failed call this turn
 
         async def run_call(index: int) -> None:
             tu, sid, _ = pending[index]
@@ -929,25 +933,71 @@ class Agent:
             )
 
         async def run_ordered(indices: list[int], toolset: Toolset) -> None:
-            for position, index in enumerate(indices):
+            for index in indices:
+                if toolset.name in failed:
+                    slots[index] = ToolResult(content=toolset.not_executed, is_error=True)
+                    continue
                 await run_call(index)
                 result = slots[index]
                 if result is not None and result.is_error:
-                    for rest in indices[position + 1 :]:
-                        slots[rest] = ToolResult(content=toolset.not_executed, is_error=True)
-                    return
+                    failed.add(toolset.name)
 
-        groups: dict[str, tuple[Toolset, list[int]]] = {}
-        tasks: list[asyncio.Future[None]] = []
+        async def run_group(indices: list[int]) -> None:
+            chains: dict[str, tuple[Toolset, list[int]]] = {}
+            calls: list[Awaitable[None]] = []
+            for index in indices:
+                definition = defs.get(pending[index][0].name)
+                toolset = definition.toolset if definition is not None else None
+                if toolset is not None and toolset.ordered:
+                    chains.setdefault(toolset.name, (toolset, []))[1].append(index)
+                else:
+                    calls.append(run_call(index))
+            calls.extend(run_ordered(chain, toolset) for toolset, chain in chains.values())
+            tasks = [asyncio.ensure_future(c) for c in calls]
+            try:
+                await asyncio.gather(*tasks)
+            except BaseException:
+                # One call failed past the error contract (a BaseException a
+                # tool lets through) or the turn was cancelled: stop the rest
+                # rather than leave them running in the background.
+                for task in tasks:
+                    task.cancel()
+                with contextlib.suppress(BaseException):
+                    await asyncio.gather(*tasks)
+                raise
+
+        groups: list[list[int]] = []
+        alone = True  # the last group holds one call that runs alone
         for index, (tu, _, _) in enumerate(pending):
-            toolset = toolsets.get(tu.name)
-            if toolset is not None and toolset.ordered:
-                groups.setdefault(toolset.name, (toolset, []))[1].append(index)
+            safe = self._concurrency_safe(tu, defs.get(tu.name), context)
+            if safe and groups and not alone:
+                groups[-1].append(index)
             else:
-                tasks.append(asyncio.ensure_future(run_call(index)))
-        for toolset, indices in groups.values():
-            tasks.append(asyncio.ensure_future(run_ordered(indices, toolset)))
-        return slots, tasks
+                groups.append([index])
+            alone = not safe
+
+        async def run_in_turn() -> None:
+            for group in groups:
+                await run_group(group)
+
+        return slots, [asyncio.ensure_future(run_in_turn())]
+
+    def _concurrency_safe(
+        self, tool_use: ToolUseBlock, definition: Optional[ToolDef], context: Any
+    ) -> bool:
+        """Whether one call may run alongside its neighbours: the source's
+        answer for this call, else its tool definition's (an unknown tool
+        is safe: it only answers with an error)."""
+        decide = getattr(self.tool_source, "concurrency_safe", None)
+        if callable(decide):
+            try:
+                answer = decide(tool_use.name, tool_use.input, context)
+            except Exception:
+                logger.exception("concurrency_safe failed for tool %r", tool_use.name)
+                return False
+            if answer is not None:
+                return bool(answer)
+        return definition.concurrency_safe if definition is not None else True
 
     async def _resolve_instructions(self, context: Any) -> SystemPrompt:
         instructions = self.instructions
