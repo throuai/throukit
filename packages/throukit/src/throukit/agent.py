@@ -157,8 +157,9 @@ class RunResult(Generic[OutputT]):
     truncated: bool = False
     #: The run's own transcript (see ``DoneEvent.messages``).
     messages: list[Message] = field(default_factory=list)
-    #: Why a `throukit.RunControl` ended the run early:
-    #: ``"budget"`` or ``"cancelled"`` (``None``: it finished).
+    #: Why the run ended early: a `throukit.RunControl` (``"budget"``,
+    #: ``"cancelled"``) or the provider's safety system (``"refusal"``,
+    #: with ``output`` ``None``). ``None``: it finished.
     stopped: Optional[StopReason] = None
 
 
@@ -700,6 +701,17 @@ class Agent:
                 run.texts.append(turn_text)
 
             tool_uses = [b for b in assistant.content if isinstance(b, ToolUseBlock)]
+
+            if response.stop_reason == "refusal":
+                # The provider's safety system stopped the model: what it
+                # wrote is not an answer, and the same prompt would only be
+                # refused again. The app decides what to tell the user.
+                logger.warning("Agent %r: the model refused (safety stop).", self.name)
+                if tool_uses:
+                    run.messages.append(unrun_results(tool_uses, "Not run: the model stopped."))
+                run.stopped = "refusal"
+                yield run.done(None)
+                return
 
             if run.winding_down:
                 # The budget's last pass is the report, whatever it holds.

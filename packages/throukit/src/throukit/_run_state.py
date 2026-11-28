@@ -24,8 +24,10 @@ if TYPE_CHECKING:
 
 __all__ = ["RunState", "StopReason"]
 
-#: Why a `throukit.RunControl` ended a run early.
-StopReason = Literal["budget", "cancelled"]
+#: Why a run ended early: a `throukit.RunControl` (``"budget"``,
+#: ``"cancelled"``), or the provider's safety system stopped the model
+#: (``"refusal"``).
+StopReason = Literal["budget", "cancelled", "refusal"]
 
 
 @dataclass

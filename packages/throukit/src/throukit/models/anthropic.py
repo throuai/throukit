@@ -35,7 +35,12 @@ __all__ = ["AnthropicModel", "CacheTTL", "ModelRules", "model_rules"]
 
 _PROVIDER = "anthropic"
 
-_STOP_REASONS = {"end_turn": "end_turn", "tool_use": "tool_use", "max_tokens": "max_tokens"}
+_STOP_REASONS = {
+    "end_turn": "end_turn",
+    "tool_use": "tool_use",
+    "max_tokens": "max_tokens",
+    "refusal": "refusal",
+}
 
 #: How long a prompt-cache entry lives: Anthropic's ``ephemeral`` TTLs. An
 #: hour costs twice the input price to write; five minutes, 1.25 times.

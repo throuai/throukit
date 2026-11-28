@@ -33,7 +33,12 @@ from .base import (
 
 __all__ = ["OpenAIModel"]
 
-_FINISH_REASONS = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
+_FINISH_REASONS = {
+    "stop": "end_turn",
+    "tool_calls": "tool_use",
+    "length": "max_tokens",
+    "content_filter": "refusal",
+}
 # OpenAI's effort scale tops out at "high".
 _OPENAI_EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
 # Models that 400 on `reasoning_effort` beside function tools in Chat

@@ -115,7 +115,8 @@ class CloneOutcome:
 
     ``status``: ``done``; ``partial`` (it reached its budget and reported
     what it had); ``failed`` (``report`` is a sanitized line, the traceback
-    is in the log); ``stopped`` (cancelled); ``background`` (still running
+    is in the log; or empty, when the provider's safety system stopped its
+    model); ``stopped`` (cancelled); ``background`` (still running
     when the host returned - no report yet).
     """
 
@@ -254,6 +255,9 @@ async def run_clone(
         status = "partial"
     elif result.stopped == "cancelled":
         status = "stopped"
+    elif result.stopped == "refusal":
+        # The provider's safety system stopped its model: no report.
+        status = "failed"
     return CloneOutcome(
         id=spec.id,
         title=spec.title,

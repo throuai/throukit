@@ -73,6 +73,14 @@ async def run_sub_agent(
     else:
         result = await agent.run(task, context=context, output_type=str, on_event=on_event)
         content = result.output or ""
+    if result.stopped == "refusal":
+        # Its model was stopped by the provider's safety system: say so
+        # rather than hand back an empty answer as if it were one.
+        return ToolResult(
+            content="The agent stopped without an answer: its model refused the task.",
+            is_error=True,
+            usage=result.usage,
+        )
     return ToolResult(
         content=content,
         sources=result.sources,

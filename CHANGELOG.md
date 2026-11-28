@@ -56,6 +56,14 @@ anything under `throukit.experimental` may change in any release.
 
 ### Fixed
 
+- A safety stop is no longer a silent finish. Anthropic's `refusal` stop
+  reason (and OpenAI's `content_filter`) maps to `stop_reason="refusal"`
+  instead of `"other"`, and the run ends there with `stopped="refusal"` on
+  `RunResult` and `DoneEvent` and no `output`; `text` keeps what streamed
+  before the stop. The refused pass's tool calls never run, a structured run
+  is not nudged to try again, an agent used as a tool returns an error
+  result, and a clone reports `failed`. Before, a refusal read as a normal
+  finish, its partial text as the answer.
 - One turn's tool calls run in the order the model sent them where it
   matters: a call to a tool that changes something waits for the calls
   before it and holds the calls after it, while calls safe to run together

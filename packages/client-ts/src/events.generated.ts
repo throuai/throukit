@@ -161,8 +161,10 @@ export interface ErrorEvent {
  * conversation it is ``None``. ``truncated`` is true if any model pass of
  * the run (or of a sub-agent run reporting through the tool seam) stopped
  * at the token limit, meaning the result may be incomplete. ``stopped``
- * says the run ended early by `throukit.RunControl`: ``"budget"``
- * (it reached its budget and wrote a last report) or ``"cancelled"``.
+ * says the run ended early: by `throukit.RunControl`, ``"budget"`` (it
+ * reached its budget and wrote a last report) or ``"cancelled"``; or
+ * ``"refusal"``, the provider's safety system stopped the model (what it
+ * streamed first is in ``text``, never in ``output``).
  */
 export interface DoneEvent {
   type: "done";
@@ -170,7 +172,7 @@ export interface DoneEvent {
   output: unknown;
   usage: Usage;
   truncated: boolean;
-  stopped: "budget" | "cancelled" | null;
+  stopped: "budget" | "cancelled" | "refusal" | null;
 }
 
 /** Every event a throukit agent stream can emit. A stream ends with
